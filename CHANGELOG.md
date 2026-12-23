@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- promtool unit tests no longer fail at random. Each test file now sets `group_eval_order`, so the
+  ratio groups run before the alerts that read them.
+
 ## [0.1.0] - 2026-12-23
 
 First release.

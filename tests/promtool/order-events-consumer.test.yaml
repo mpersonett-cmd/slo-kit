@@ -4,6 +4,13 @@ rule_files:
 
 evaluation_interval: 1m
 
+# Evaluate the ratio groups before the alerts that read them, so each alert sees the
+# ratios for the same timestamp. Without this, promtool picks the group order at random.
+group_eval_order:
+  - slo-kit:order-events-consumer:processing:sli
+  - slo-kit:order-events-consumer:processing:period
+  - slo-kit:order-events-consumer:processing:alerts
+
 tests:
   - name: total outage opens a ticket, never a page
     interval: 1m

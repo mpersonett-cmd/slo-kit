@@ -5,6 +5,13 @@ rule_files:
 
 evaluation_interval: 1m
 
+# Evaluate the ratio groups before the alerts that read them, so each alert sees the
+# ratios for the same timestamp. Without this, promtool picks the group order at random.
+group_eval_order:
+  - slo-kit:search:latency:sli
+  - slo-kit:search:latency:period
+  - slo-kit:search:latency:alerts
+
 tests:
   # 6% slow queries = 12x burn of a 0.5% budget: above 5.6x (6h/30m page) but below 13.44x.
   - name: 12x burn pages through the 6h window pair

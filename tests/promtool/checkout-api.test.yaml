@@ -6,6 +6,16 @@ rule_files:
 
 evaluation_interval: 1m
 
+# Evaluate the ratio groups before the alerts that read them, so each alert sees the
+# ratios for the same timestamp. Without this, promtool picks the group order at random.
+group_eval_order:
+  - slo-kit:checkout-api:availability:sli
+  - slo-kit:checkout-api:latency:sli
+  - slo-kit:checkout-api:availability:period
+  - slo-kit:checkout-api:latency:period
+  - slo-kit:checkout-api:availability:alerts
+  - slo-kit:checkout-api:latency:alerts
+
 tests:
   # 1000 requests/min, all good: SLI is 100%, the budget is untouched and nothing fires.
   - name: healthy service
