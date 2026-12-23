@@ -1,0 +1,159 @@
+# promtool unit tests for the generated checkout-api rules.
+# Run: promtool test rules tests/promtool/*.test.yaml
+# They prove the burn-rate maths end to end in Prometheus itself, not only in Python.
+rule_files:
+  - ../../examples/generated/rules/checkout-api.rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # 1000 requests/min, all good: SLI is 100%, the budget is untouched and nothing fires.
+  - name: healthy service
+    interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="checkout-api",code="200"}'
+        values: '0+1000x180'
+      - series: 'http_requests_total{job="checkout-api",code="500"}'
+        values: '0+0x180'
+    promql_expr_test:
+      - expr: slo_kit:sli_error:ratio_rate1h{slo_name="availability"}
+        eval_time: 2h
+        exp_samples:
+          - labels: 'slo_kit:sli_error:ratio_rate1h{slo_service="checkout-api",slo_name="availability",team="payments"}'
+            value: 0
+      - expr: slo_kit:error_budget_remaining:ratio{slo_name="availability"}
+        eval_time: 2h
+        exp_samples:
+          - labels: 'slo_kit:error_budget_remaining:ratio{slo_service="checkout-api",slo_name="availability",team="payments"}'
+            value: 1
+    alert_rule_test:
+      - alertname: CheckoutApiAvailabilityErrorBudgetBurn
+        eval_time: 2h
+        exp_alerts: []
+
+  # 2% errors is a 20x burn against a 0.1% budget: above the 14.4x page threshold.
+  - name: fast burn pages
+    interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="checkout-api",code="200"}'
+        values: '0+980x120'
+      - series: 'http_requests_total{job="checkout-api",code="500"}'
+        values: '0+20x120'
+    promql_expr_test:
+      - expr: round(slo_kit:sli_error:ratio_rate1h{slo_name="availability"} / 0.001)
+        eval_time: 1h
+        exp_samples:
+          - labels: '{slo_service="checkout-api",slo_name="availability",team="payments"}'
+            value: 20
+    alert_rule_test:
+      - alertname: CheckoutApiAvailabilityErrorBudgetBurn
+        eval_time: 1h
+        exp_alerts:
+          - exp_labels:
+              severity: page
+              slo_service: checkout-api
+              slo_name: availability
+              team: payments
+            exp_annotations:
+              summary: Checkout API is failing requests fast enough to threaten its 99.9% SLO
+              description: 'checkout-api/availability (objective 99.9% over 30d, error budget 0.1%) is burning budget faster than the page policy allows (14.4x over 1h and 5m, 6x over 6h and 30m). Current long-window error ratio: 2%.'
+              runbook_url: https://runbooks.example.com/checkout-api/availability
+          - exp_labels:
+              severity: ticket
+              slo_service: checkout-api
+              slo_name: availability
+              team: payments
+            exp_annotations:
+              summary: Checkout API is failing requests fast enough to threaten its 99.9% SLO
+              description: 'checkout-api/availability (objective 99.9% over 30d, error budget 0.1%) is burning budget faster than the ticket policy allows (3x over 1d and 2h, 1x over 3d and 6h). Current long-window error ratio: 2%.'
+              runbook_url: https://runbooks.example.com/checkout-api/availability
+
+  # 0.5% errors is a 5x burn: enough for a ticket (3x) but not a page (6x or 14.4x).
+  - name: slow burn opens a ticket only
+    interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="checkout-api",code="200"}'
+        values: '0+995x180'
+      - series: 'http_requests_total{job="checkout-api",code="500"}'
+        values: '0+5x180'
+    alert_rule_test:
+      - alertname: CheckoutApiAvailabilityErrorBudgetBurn
+        eval_time: 3h
+        exp_alerts:
+          - exp_labels:
+              severity: ticket
+              slo_service: checkout-api
+              slo_name: availability
+              team: payments
+            exp_annotations:
+              summary: Checkout API is failing requests fast enough to threaten its 99.9% SLO
+              description: 'checkout-api/availability (objective 99.9% over 30d, error budget 0.1%) is burning budget faster than the ticket policy allows (3x over 1d and 2h, 1x over 3d and 6h). Current long-window error ratio: 0.5%.'
+              runbook_url: https://runbooks.example.com/checkout-api/availability
+
+  # A 30 minute outage at 50% errors, then recovery. Once both short windows (5m, 30m) are
+  # healthy the page resolves, although the 1h and 6h windows still remember the outage.
+  # The slower ticket windows keep firing: the budget really was spent.
+  - name: page resolves when the short windows recover
+    interval: 1m
+    input_series:
+      - series: 'http_requests_total{job="checkout-api",code="200"}'
+        values: '0+500x30 15500+1000x60'
+      - series: 'http_requests_total{job="checkout-api",code="500"}'
+        values: '0+500x30 15000+0x60'
+    alert_rule_test:
+      - alertname: CheckoutApiAvailabilityErrorBudgetBurn
+        eval_time: 25m
+        exp_alerts:
+          - exp_labels:
+              severity: page
+              slo_service: checkout-api
+              slo_name: availability
+              team: payments
+            exp_annotations:
+              summary: Checkout API is failing requests fast enough to threaten its 99.9% SLO
+              description: 'checkout-api/availability (objective 99.9% over 30d, error budget 0.1%) is burning budget faster than the page policy allows (14.4x over 1h and 5m, 6x over 6h and 30m). Current long-window error ratio: 50%.'
+              runbook_url: https://runbooks.example.com/checkout-api/availability
+          - exp_labels:
+              severity: ticket
+              slo_service: checkout-api
+              slo_name: availability
+              team: payments
+            exp_annotations:
+              summary: Checkout API is failing requests fast enough to threaten its 99.9% SLO
+              description: 'checkout-api/availability (objective 99.9% over 30d, error budget 0.1%) is burning budget faster than the ticket policy allows (3x over 1d and 2h, 1x over 3d and 6h). Current long-window error ratio: 50%.'
+              runbook_url: https://runbooks.example.com/checkout-api/availability
+      - alertname: CheckoutApiAvailabilityErrorBudgetBurn
+        eval_time: 65m
+        exp_alerts:
+          - exp_labels:
+              severity: ticket
+              slo_service: checkout-api
+              slo_name: availability
+              team: payments
+            exp_annotations:
+              summary: Checkout API is failing requests fast enough to threaten its 99.9% SLO
+              description: 'checkout-api/availability (objective 99.9% over 30d, error budget 0.1%) is burning budget faster than the ticket policy allows (3x over 1d and 2h, 1x over 3d and 6h). Current long-window error ratio: 23.26%.'
+              runbook_url: https://runbooks.example.com/checkout-api/availability
+
+  # Latency: 4% of checkout requests slower than 500ms is a 4x burn of a 1% budget.
+  - name: latency slow burn
+    interval: 1m
+    input_series:
+      - series: 'http_request_duration_seconds_bucket{job="checkout-api",route="/v1/checkout",le="0.5"}'
+        values: '0+960x180'
+      - series: 'http_request_duration_seconds_count{job="checkout-api",route="/v1/checkout"}'
+        values: '0+1000x180'
+    alert_rule_test:
+      - alertname: CheckoutApiLatencyErrorBudgetBurn
+        eval_time: 3h
+        exp_alerts:
+          - exp_labels:
+              severity: ticket
+              route: payments-tickets
+              slo_service: checkout-api
+              slo_name: latency
+              team: payments
+            exp_annotations:
+              summary: checkout-api latency SLO is burning its error budget too fast
+              description: 'checkout-api/latency (objective 99% over 30d, error budget 1%) is burning budget faster than the ticket policy allows (3x over 1d and 2h, 1x over 3d and 6h). Current long-window error ratio: 4%.'
+              runbook_url: https://runbooks.example.com/checkout-api/latency

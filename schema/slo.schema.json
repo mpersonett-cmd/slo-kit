@@ -1,0 +1,183 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:slo-kit:spec:v1",
+  "title": "slo-kit SLO specification",
+  "description": "One file describes one service and the SLOs it is held to.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "service", "slos"],
+  "properties": {
+    "version": {
+      "description": "Spec format version.",
+      "const": 1
+    },
+    "service": {
+      "description": "Service name. Used in rule groups, labels, alert names and the dashboard.",
+      "$ref": "#/$defs/name"
+    },
+    "description": {"type": "string"},
+    "labels": {
+      "description": "Labels added to every recording rule and alert of this service.",
+      "$ref": "#/$defs/labels"
+    },
+    "slos": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/slo"}
+    }
+  },
+  "$defs": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9]([a-z0-9_-]{0,61}[a-z0-9])?$"
+    },
+    "duration": {
+      "description": "A Prometheus duration with a single unit, such as 5m, 6h, 3d or 4w.",
+      "type": "string",
+      "pattern": "^[1-9][0-9]*(s|m|h|d|w)$"
+    },
+    "labels": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"},
+      "additionalProperties": {"type": "string"}
+    },
+    "query": {
+      "description": "A PromQL expression that returns a single per-second rate. Must contain {{window}}.",
+      "type": "string",
+      "minLength": 1
+    },
+    "slo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "objective", "sli"],
+      "properties": {
+        "name": {"$ref": "#/$defs/name"},
+        "description": {"type": "string"},
+        "objective": {
+          "description": "Target percentage of good events over the period, such as 99.9.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "exclusiveMaximum": 100
+        },
+        "period": {
+          "description": "Rolling compliance period. Defaults to 30d.",
+          "$ref": "#/$defs/duration"
+        },
+        "labels": {"$ref": "#/$defs/labels"},
+        "sli": {"$ref": "#/$defs/sli"},
+        "alerting": {"$ref": "#/$defs/alerting"}
+      }
+    },
+    "sli": {
+      "type": "object",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "required": ["ratio"],
+          "properties": {"ratio": {"$ref": "#/$defs/ratioSli"}}
+        },
+        {
+          "additionalProperties": false,
+          "required": ["latency"],
+          "properties": {"latency": {"$ref": "#/$defs/latencySli"}}
+        }
+      ]
+    },
+    "ratioSli": {
+      "description": "An events-based SLI. Give total and exactly one of good or bad.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total"],
+      "properties": {
+        "good": {"$ref": "#/$defs/query"},
+        "bad": {"$ref": "#/$defs/query"},
+        "total": {"$ref": "#/$defs/query"}
+      },
+      "oneOf": [
+        {"required": ["good"], "not": {"required": ["bad"]}},
+        {"required": ["bad"], "not": {"required": ["good"]}}
+      ]
+    },
+    "latencySli": {
+      "description": "Share of requests served faster than a histogram bucket boundary.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["metric", "threshold"],
+      "properties": {
+        "metric": {
+          "description": "Histogram base name, without the _bucket or _count suffix.",
+          "type": "string",
+          "pattern": "^[a-zA-Z_:][a-zA-Z0-9_:]*$"
+        },
+        "threshold": {
+          "description": "The le label value of the bucket that counts as good, exactly as exposed.",
+          "type": ["string", "number"]
+        },
+        "selector": {
+          "description": "Label matchers without braces, such as job=\"search\",route=\"/q\".",
+          "type": "string"
+        }
+      }
+    },
+    "alerting": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean", "default": true},
+        "name": {
+          "description": "Alert name. Defaults to <Service><Slo>ErrorBudgetBurn in CamelCase.",
+          "type": "string",
+          "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$"
+        },
+        "summary": {"type": "string"},
+        "description": {"type": "string"},
+        "runbook_url": {"type": "string", "format": "uri"},
+        "labels": {"$ref": "#/$defs/labels"},
+        "annotations": {
+          "type": "object",
+          "additionalProperties": {"type": "string"}
+        },
+        "page": {"$ref": "#/$defs/severity"},
+        "ticket": {"$ref": "#/$defs/severity"}
+      }
+    },
+    "severity": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean", "default": true},
+        "labels": {"$ref": "#/$defs/labels"},
+        "windows": {
+          "description": "Replaces the default burn-rate windows for this severity.",
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/window"}
+        }
+      }
+    },
+    "window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["long", "short"],
+      "properties": {
+        "long": {"$ref": "#/$defs/duration"},
+        "short": {"$ref": "#/$defs/duration"},
+        "burn_rate": {
+          "description": "Fire when errors arrive this many times faster than the budget allows.",
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "budget_consumed": {
+          "description": "Fire when this percentage of the period's budget is spent within the long window.",
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 100
+        }
+      },
+      "oneOf": [
+        {"required": ["burn_rate"], "not": {"required": ["budget_consumed"]}},
+        {"required": ["budget_consumed"], "not": {"required": ["burn_rate"]}}
+      ]
+    }
+  }
+}

@@ -1,0 +1,34 @@
+# Paging is disabled for this SLO: even a total outage only opens a ticket.
+rule_files:
+  - ../../examples/generated/rules/order-events-consumer.rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  - name: total outage opens a ticket, never a page
+    interval: 1m
+    input_series:
+      - series: 'consumer_messages_total{consumer="order-events",outcome="success"}'
+        values: '0+0x180'
+      - series: 'consumer_messages_total{consumer="order-events",outcome="dead_lettered"}'
+        values: '0+100x180'
+    promql_expr_test:
+      - expr: slo_kit:sli_error:ratio_rate5m
+        eval_time: 1h
+        exp_samples:
+          - labels: 'slo_kit:sli_error:ratio_rate5m{slo_service="order-events-consumer",slo_name="processing",team="fulfilment"}'
+            value: 1
+    alert_rule_test:
+      - alertname: OrderEventsConsumerProcessingErrorBudgetBurn
+        eval_time: 1h
+        exp_alerts:
+          - exp_labels:
+              severity: ticket
+              queue: order-events
+              slo_service: order-events-consumer
+              slo_name: processing
+              team: fulfilment
+            exp_annotations:
+              summary: order-events-consumer processing SLO is burning its error budget too fast
+              description: 'order-events-consumer/processing (objective 99.5% over 30d, error budget 0.5%) is burning budget faster than the ticket policy allows (3x over 1d and 2h, 1x over 3d and 6h). Current long-window error ratio: 100%.'
+              runbook_url: https://runbooks.example.com/order-events-consumer/processing

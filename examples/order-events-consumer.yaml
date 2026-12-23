@@ -1,0 +1,23 @@
+# A queue consumer: success is "message processed without being dead-lettered".
+# Nobody gets woken up for it, so paging is off and slow burns open a ticket.
+version: 1
+service: order-events-consumer
+labels:
+  team: fulfilment
+slos:
+  - name: processing
+    description: Share of order events processed successfully (not dead-lettered).
+    objective: 99.5
+    period: 30d
+    sli:
+      ratio:
+        good: sum(rate(consumer_messages_total{consumer="order-events",outcome="success"}[{{window}}]))
+        total: sum(rate(consumer_messages_total{consumer="order-events"}[{{window}}]))
+    alerting:
+      runbook_url: https://runbooks.example.com/order-events-consumer/processing
+      page:
+        enabled: false
+      ticket:
+        labels:
+          severity: ticket
+          queue: order-events

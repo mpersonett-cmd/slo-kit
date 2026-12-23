@@ -1,0 +1,33 @@
+# Checkout API: the endpoint that takes customers' money. Availability pages; latency too.
+version: 1
+service: checkout-api
+description: Public checkout API behind the storefront.
+labels:
+  team: payments
+slos:
+  - name: availability
+    description: Share of checkout requests that do not fail with a server error.
+    objective: 99.9
+    period: 30d
+    sli:
+      ratio:
+        bad: sum(rate(http_requests_total{job="checkout-api",code=~"5.."}[{{window}}]))
+        total: sum(rate(http_requests_total{job="checkout-api"}[{{window}}]))
+    alerting:
+      summary: Checkout API is failing requests fast enough to threaten its 99.9% SLO
+      runbook_url: https://runbooks.example.com/checkout-api/availability
+
+  - name: latency
+    description: Share of checkout requests served in under 500ms.
+    objective: 99
+    period: 30d
+    sli:
+      latency:
+        metric: http_request_duration_seconds
+        threshold: "0.5"
+        selector: job="checkout-api",route="/v1/checkout"
+    alerting:
+      runbook_url: https://runbooks.example.com/checkout-api/latency
+      ticket:
+        labels:
+          route: payments-tickets

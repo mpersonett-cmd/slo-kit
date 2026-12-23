@@ -1,0 +1,56 @@
+# Exercises every spec feature; its output is pinned in tests/golden/.
+version: 1
+service: kitchen-sink
+description: Not a real service.
+labels:
+  team: platform
+  tier: "1"
+slos:
+  - name: availability-good
+    objective: 99.95
+    sli:
+      ratio:
+        good: |
+          sum(rate(http_requests_total{job="{{service}}",code!~"5.."}[{{ window }}]))
+        total: |
+          sum(rate(http_requests_total{job="{{service}}"}[{{ window }}]))
+    alerting:
+      runbook_url: https://runbooks.example.com/kitchen-sink
+      summary: Kitchen sink is failing
+      description: Custom description.
+      labels:
+        component: api
+      annotations:
+        dashboard: https://grafana.example.com/d/slo-kit-kitchen-sink
+      page:
+        labels:
+          severity: critical
+          pager: primary
+
+  - name: availability-bad
+    objective: 99
+    period: 7d
+    labels:
+      tier: "2"
+    sli:
+      ratio:
+        bad: sum(rate(jobs_total{status="failed"}[{{window}}]))
+        total: sum(rate(jobs_total[{{window}}]))
+    alerting:
+      runbook_url: https://runbooks.example.com/kitchen-sink/jobs
+      page:
+        windows:
+          - {long: 2h, short: 10m, burn_rate: 10}
+      ticket:
+        windows:
+          - {long: 1d, short: 2h, budget_consumed: 20}
+
+  - name: latency
+    objective: 99
+    sli:
+      latency:
+        metric: rpc_duration_seconds
+        threshold: 0.25
+        selector: '{service="kitchen-sink"}'
+    alerting:
+      enabled: false

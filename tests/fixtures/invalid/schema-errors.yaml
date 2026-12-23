@@ -1,0 +1,30 @@
+version: 1
+service: Bad_Service
+slos:
+  - name: availability
+    objective: 100.5
+    period: 30days
+    sli:
+      ratio:
+        good: sum(rate(ok_total[{{window}}]))
+        bad: sum(rate(err_total[{{window}}]))
+        total: sum(rate(all_total[{{window}}]))
+  - name: latency
+    objective: 99
+    sli:
+      latency:
+        metric: http_request_duration_seconds
+    alerting:
+      page:
+        windows:
+          - {long: 1h, short: 5m, burn_rate: 14.4, budget_consumed: 2}
+  - name: nosli
+    objective: 99
+    sli: {}
+  - name: typo
+    objective: 99
+    sli:
+      ratio:
+        bad: x
+        total: y
+    alertng: {}

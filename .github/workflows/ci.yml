@@ -1,0 +1,88 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PROMETHEUS_IMAGE: prom/prometheus:v3.17.0
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -e '.[dev]'
+      - run: ruff check .
+      - run: ruff format --check .
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - run: pip install -e '.[dev]'
+      - run: pytest --cov --cov-report=term-missing
+      - name: Specs validate
+        run: slo-kit validate --strict examples/*.yaml demo/slo/*.yaml
+      - name: Committed output is up to date
+        run: |
+          slo-kit generate examples/*.yaml --out examples/generated --check
+          slo-kit generate demo/slo/*.yaml --out demo/generated --check
+      - name: Report runs offline
+        run: slo-kit report --from-file examples/snapshot.json examples/*.yaml
+
+  promtool:
+    name: promtool (check + unit test rules)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: pip install -e .
+      - name: Generate rules from specs
+        run: |
+          slo-kit generate examples/*.yaml --out "$RUNNER_TEMP/out/examples"
+          slo-kit generate demo/slo/*.yaml --out "$RUNNER_TEMP/out/demo"
+      - name: promtool check rules (freshly generated)
+        working-directory: ${{ runner.temp }}/out
+        run: |
+          docker run --rm --entrypoint promtool -u "$(id -u):$(id -g)" \
+            -v "$PWD:/work:ro" -w /work "$PROMETHEUS_IMAGE" \
+            check rules examples/rules/*.yaml demo/rules/*.yaml
+      - name: promtool check rules (golden files)
+        run: |
+          docker run --rm --entrypoint promtool -u "$(id -u):$(id -g)" \
+            -v "$PWD:/work:ro" -w /work "$PROMETHEUS_IMAGE" \
+            check rules tests/golden/rules/*.yaml
+      - name: promtool test rules (alerts fire when they should)
+        run: |
+          docker run --rm --entrypoint promtool -u "$(id -u):$(id -g)" \
+            -v "$PWD:/work:ro" -w /work "$PROMETHEUS_IMAGE" \
+            test rules tests/promtool/*.test.yaml
+      - name: promtool check config (demo)
+        run: |
+          docker run --rm --entrypoint promtool -u "$(id -u):$(id -g)" \
+            -v "$PWD/demo:/work:ro" -w /work "$PROMETHEUS_IMAGE" \
+            check config --syntax-only prometheus/prometheus.yml

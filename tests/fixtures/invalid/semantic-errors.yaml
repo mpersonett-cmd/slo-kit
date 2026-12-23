@@ -1,0 +1,25 @@
+version: 1
+service: payments
+labels:
+  slo_service: override
+slos:
+  - name: availability
+    objective: 95
+    period: 7d
+    sli:
+      ratio:
+        bad: sum(rate(errors_total[5m]))
+        total: sum(rate(requests_total[{{windw}}]))
+    alerting:
+      runbook_url: runbooks/availability.md
+      ticket:
+        windows:
+          - {long: 6h, short: 6h, burn_rate: 2}
+          - {long: 14d, short: 1d, burn_rate: 1}
+  - name: availability
+    objective: 90
+    sli:
+      latency:
+        metric: rpc_duration_seconds
+        threshold: 0.25
+        selector: 'service="payments",le="0.25"'

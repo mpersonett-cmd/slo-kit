@@ -1,0 +1,29 @@
+# SLOs for the demo app. Regenerate with:
+#   slo-kit generate demo/slo/demo-app.yaml --out demo/generated
+version: 1
+service: demo-app
+description: Demo service with a tunable error rate and latency.
+labels:
+  team: demo
+slos:
+  - name: availability
+    description: Share of requests that do not fail with a server error.
+    objective: 99.9
+    sli:
+      ratio:
+        bad: sum(rate(http_requests_total{job="demo-app",code=~"5.."}[{{window}}]))
+        total: sum(rate(http_requests_total{job="demo-app"}[{{window}}]))
+    alerting:
+      summary: The demo app is failing requests fast enough to threaten its SLO
+      runbook_url: https://runbooks.example.com/demo-app
+
+  - name: latency
+    description: Share of requests served in under 250ms.
+    objective: 99
+    sli:
+      latency:
+        metric: http_request_duration_seconds
+        threshold: "0.25"
+        selector: job="demo-app"
+    alerting:
+      runbook_url: https://runbooks.example.com/demo-app

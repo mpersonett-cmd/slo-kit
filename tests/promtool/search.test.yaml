@@ -1,0 +1,38 @@
+# Search windows are given as budget spent, so burn rates come from the 28d period:
+# 2% of the budget in 1h = 13.44x, 5% in 6h = 5.6x, 10% in 3d = 0.9333x.
+rule_files:
+  - ../../examples/generated/rules/search.rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # 6% slow queries = 12x burn of a 0.5% budget: above 5.6x (6h/30m page) but below 13.44x.
+  - name: 12x burn pages through the 6h window pair
+    interval: 1m
+    input_series:
+      - series: 'search_request_duration_seconds_bucket{job="search-api",le="0.3"}'
+        values: '0+940x120'
+      - series: 'search_request_duration_seconds_count{job="search-api"}'
+        values: '0+1000x120'
+    alert_rule_test:
+      - alertname: SearchLatencyBudgetBurn
+        eval_time: 1h
+        exp_alerts:
+          - exp_labels:
+              severity: page
+              slo_service: search
+              slo_name: latency
+              team: discovery
+            exp_annotations:
+              summary: search latency SLO is burning its error budget too fast
+              description: 'search/latency (objective 99.5% over 28d, error budget 0.5%) is burning budget faster than the page policy allows (13.44x over 1h and 5m, 5.6x over 6h and 30m). Current long-window error ratio: 6%.'
+              runbook_url: https://runbooks.example.com/search/latency
+          - exp_labels:
+              severity: ticket
+              slo_service: search
+              slo_name: latency
+              team: discovery
+            exp_annotations:
+              summary: search latency SLO is burning its error budget too fast
+              description: 'search/latency (objective 99.5% over 28d, error budget 0.5%) is burning budget faster than the ticket policy allows (0.9333x over 3d and 6h). Current long-window error ratio: 6%.'
+              runbook_url: https://runbooks.example.com/search/latency

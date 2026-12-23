@@ -1,0 +1,26 @@
+# Search: latency is the product. A 28 day period with alert windows given as budget spent,
+# so the burn rates are derived from the period (2% of a 28d budget in 1h = 13.44x).
+version: 1
+service: search
+labels:
+  team: discovery
+slos:
+  - name: latency
+    description: Share of search queries answered in under 300ms.
+    objective: 99.5
+    period: 28d
+    sli:
+      latency:
+        metric: search_request_duration_seconds
+        threshold: "0.3"
+        selector: job="search-api"
+    alerting:
+      name: SearchLatencyBudgetBurn
+      runbook_url: https://runbooks.example.com/search/latency
+      page:
+        windows:
+          - {long: 1h, short: 5m, budget_consumed: 2}
+          - {long: 6h, short: 30m, budget_consumed: 5}
+      ticket:
+        windows:
+          - {long: 3d, short: 6h, budget_consumed: 10}
