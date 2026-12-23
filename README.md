@@ -1,6 +1,6 @@
 # slo-kit
 
-[![CI](https://github.com/<YOUR_GITHUB_USER>/slo-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/<YOUR_GITHUB_USER>/slo-kit/actions/workflows/ci.yml)
+[![CI](https://github.com/mpersonett-cmd/slo-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/mpersonett-cmd/slo-kit/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-blue)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
@@ -46,7 +46,7 @@ The reasoning is recorded in [ADR 0001](docs/adr/0001-multi-window-multi-burn-ra
 ## Quick start
 
 ```bash
-git clone https://github.com/<YOUR_GITHUB_USER>/slo-kit && cd slo-kit
+git clone https://github.com/mpersonett-cmd/slo-kit && cd slo-kit
 python3 -m venv .venv && .venv/bin/pip install -e .
 .venv/bin/slo-kit validate examples/*.yaml
 .venv/bin/slo-kit generate examples/*.yaml --out out/

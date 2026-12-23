@@ -26,5 +26,5 @@ First release.
 - Examples with committed generated output, promtool unit tests for the generated alerts, and
   a Docker Compose demo (sample app, load generator, Prometheus, Grafana).
 
-[Unreleased]: https://github.com/<YOUR_GITHUB_USER>/slo-kit/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/<YOUR_GITHUB_USER>/slo-kit/releases/tag/v0.1.0
+[Unreleased]: https://github.com/mpersonett-cmd/slo-kit/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/mpersonett-cmd/slo-kit/releases/tag/v0.1.0
